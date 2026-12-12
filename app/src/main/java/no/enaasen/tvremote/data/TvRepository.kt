@@ -59,6 +59,7 @@ import no.enaasen.tvremote.data.discovery.TvDiscovery
 import no.enaasen.tvremote.data.model.AppShortcut
 import no.enaasen.tvremote.data.model.ConnectionState
 import no.enaasen.tvremote.data.model.DiscoveredReceiver
+import no.enaasen.tvremote.data.model.DynamicVolume
 import no.enaasen.tvremote.data.model.MediaSessionInfo
 import no.enaasen.tvremote.data.model.MediaState
 import no.enaasen.tvremote.data.model.ReceiverStatus
@@ -440,6 +441,10 @@ class TvRepository @Inject constructor(
     fun discoverReceivers(): Flow<List<DiscoveredReceiver>> = discovery.discoverReceivers()
 
     suspend fun probeReceiver(host: String): ProbeResult = receiver.probe(host)
+
+    fun refreshReceiverDynamicVolume() = receiver.refreshDynamicVolume()
+
+    fun setReceiverDynamicVolume(mode: DynamicVolume) = receiver.setDynamicVolume(mode)
 
     fun newPairingSession(host: String): PairingSession = PairingSession(identity, host)
 

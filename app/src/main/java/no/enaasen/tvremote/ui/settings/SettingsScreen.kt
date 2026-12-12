@@ -63,6 +63,7 @@ import java.text.DecimalFormat
 import kotlin.math.roundToInt
 import no.enaasen.tvremote.R
 import no.enaasen.tvremote.data.model.DiscoveredReceiver
+import no.enaasen.tvremote.data.model.DynamicVolume
 import no.enaasen.tvremote.data.model.RemoteSettings
 import no.enaasen.tvremote.data.update.ManualCheck
 import no.enaasen.tvremote.data.update.UpdateState
@@ -76,12 +77,14 @@ fun SettingsRoute(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val receiverStatus by viewModel.receiverStatus.collectAsStateWithLifecycle()
     val receiverCheck by viewModel.receiverCheck.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.refreshReceiverDynamicVolume() }
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val manualCheck by viewModel.manualCheck.collectAsStateWithLifecycle()
     DisposableEffect(Unit) { onDispose { viewModel.resetManualCheck() } }
     SettingsScreen(
         settings = settings,
         receiverConnected = receiverStatus.isConnected,
+        dynamicVolume = receiverStatus.dynamicVolume,
         receiverCheck = receiverCheck,
         updateState = updateState,
         manualCheck = manualCheck,
@@ -103,6 +106,7 @@ fun SettingsRoute(
         onReceiverCheckReset = viewModel::resetReceiverCheck,
         onReceiverVolumeStepChange = viewModel::setReceiverVolumeStep,
         onReceiverMaxVolumeChange = viewModel::setReceiverMaxHalfSteps,
+        onDynamicVolumeChange = viewModel::setReceiverDynamicVolume,
     )
 }
 
@@ -111,6 +115,7 @@ fun SettingsRoute(
 internal fun SettingsScreen(
     settings: RemoteSettings,
     receiverConnected: Boolean,
+    dynamicVolume: DynamicVolume?,
     receiverCheck: ReceiverCheck,
     updateState: UpdateState,
     manualCheck: ManualCheck,
@@ -133,6 +138,7 @@ internal fun SettingsScreen(
     onReceiverCheckReset: () -> Unit,
     onReceiverVolumeStepChange: (Int) -> Unit,
     onReceiverMaxVolumeChange: (Int) -> Unit,
+    onDynamicVolumeChange: (DynamicVolume) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
@@ -267,6 +273,14 @@ internal fun SettingsScreen(
                         enabled = settings.receiverHost.isNotBlank(),
                         shapes = shapes,
                         onChange = onReceiverMaxVolumeChange,
+                    )
+                },
+                { shapes ->
+                    ReceiverDynamicVolumeSetting(
+                        selected = dynamicVolume,
+                        enabled = settings.receiverHost.isNotBlank(),
+                        shapes = shapes,
+                        onChange = onDynamicVolumeChange,
                     )
                 },
             )
@@ -612,6 +626,43 @@ private fun ReceiverVolumeStepSetting(step: Int, enabled: Boolean, shapes: ListI
             }
         },
     ) { Text(stringResource(R.string.settings_receiver_volume_step)) }
+}
+
+@Composable
+private fun ReceiverDynamicVolumeSetting(
+    selected: DynamicVolume?,
+    enabled: Boolean,
+    shapes: ListItemShapes,
+    onChange: (DynamicVolume) -> Unit,
+) {
+    val labels = listOf(
+        DynamicVolume.Off to R.string.settings_receiver_night_off,
+        DynamicVolume.Light to R.string.settings_receiver_night_light,
+        DynamicVolume.Medium to R.string.settings_receiver_night_medium,
+        DynamicVolume.Heavy to R.string.settings_receiver_night_heavy,
+    )
+    SegmentedListItem(
+        shapes = shapes,
+        colors = settingsItemColors(),
+        enabled = enabled,
+        supportingContent = {
+            Column {
+                Text(stringResource(R.string.settings_receiver_night_description))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    labels.forEachIndexed { index, (mode, label) ->
+                        SegmentedButton(
+                            selected = selected == mode,
+                            onClick = { onChange(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = labels.size),
+                            enabled = enabled,
+                        ) {
+                            Text(stringResource(label))
+                        }
+                    }
+                }
+            }
+        },
+    ) { Text(stringResource(R.string.settings_receiver_night)) }
 }
 
 @Composable

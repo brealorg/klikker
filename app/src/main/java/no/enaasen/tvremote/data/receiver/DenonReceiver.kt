@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import no.enaasen.tvremote.data.diagnostics.DiagnosticCategory
 import no.enaasen.tvremote.data.diagnostics.DiagnosticLog
+import no.enaasen.tvremote.data.model.DynamicVolume
 import no.enaasen.tvremote.data.model.ReceiverStatus
 import no.enaasen.tvremote.di.ApplicationScope
 import no.enaasen.tvremote.proto.remote.RemoteDirection
@@ -86,6 +87,10 @@ class DenonReceiver @Inject constructor(
 
     @Volatile
     private var lastActivityAt = 0L
+
+    // Whether the receiver speaks Light/Medium/Heavy rather than Day/Evening/Midnight.
+    @Volatile
+    private var newDynamicVolumeVocabulary = false
 
     @Volatile
     private var lastHttpRefreshAt = 0L
@@ -272,6 +277,24 @@ class DenonReceiver @Inject constructor(
         }
     }
 
+    /** Makes the receiver report its Dynamic Volume setting, reopening the connection if it was released. */
+    fun refreshDynamicVolume() {
+        if (maintainedHost == null) return
+        whenReady { commands?.trySend(DenonProtocol.DYNAMIC_VOLUME_QUERY) }
+    }
+
+    /** Sets the receiver's Dynamic Volume, the closest thing it has to a night mode. */
+    fun setDynamicVolume(mode: DynamicVolume) {
+        if (maintainedHost == null) return
+        whenReady {
+            lastActivityAt = SystemClock.elapsedRealtime()
+            _status.update { it.copy(dynamicVolume = mode) }
+            val command = DenonProtocol.dynamicVolumeCommand(mode, newDynamicVolumeVocabulary)
+            val open = commands
+            if (open != null) open.trySend(command) else httpCommands.trySend(command)
+        }
+    }
+
     private fun stopRepeat() {
         repeatJob?.cancel()
         repeatJob = null
@@ -435,6 +458,7 @@ class DenonReceiver @Inject constructor(
                         while (true) {
                             outbox.send("MV?")
                             outbox.send("MU?")
+                            outbox.send(DenonProtocol.DYNAMIC_VOLUME_QUERY)
                             delay(POLL_INTERVAL_MS)
                         }
                     }
@@ -492,6 +516,13 @@ class DenonReceiver @Inject constructor(
                 val recentLocalChange = SystemClock.elapsedRealtime() - lastLocalChangeAt < ECHO_IGNORE_MS
                 if (volume != null && !(recentLocalChange && _status.value.volumeHalfSteps != null)) {
                     _status.update { it.copy(volumeHalfSteps = volume) }
+                }
+            }
+            line.startsWith("PSDYNVOL ") -> {
+                val code = line.removePrefix("PSDYNVOL ")
+                DenonProtocol.parseDynamicVolume(code)?.let { mode ->
+                    newDynamicVolumeVocabulary = DenonProtocol.isNewDynamicVolumeVocabulary(code)
+                    _status.update { it.copy(dynamicVolume = mode) }
                 }
             }
             line == "MUON" -> _status.update { it.copy(isMuted = true) }

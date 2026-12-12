@@ -104,7 +104,16 @@ data class ReceiverStatus(
     val volumeHalfSteps: Int? = null,
     val maxHalfSteps: Int = 196,
     val isMuted: Boolean = false,
+    /** The receiver's Dynamic Volume ("night mode") setting; null until reported. */
+    val dynamicVolume: DynamicVolume? = null,
 )
+
+/**
+ * A receiver's Dynamic Volume setting, which evens out loud and quiet passages at
+ * low volume. Older models call the steps Day, Evening and Midnight, newer ones
+ * Light, Medium and Heavy.
+ */
+enum class DynamicVolume { Off, Light, Medium, Heavy }
 
 /** Live state reported by the TV over the control channel. */
 data class TvStatus(

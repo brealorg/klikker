@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import no.enaasen.tvremote.data.TvRepository
 import no.enaasen.tvremote.data.model.DiscoveredReceiver
+import no.enaasen.tvremote.data.model.DynamicVolume
 import no.enaasen.tvremote.data.model.ReceiverStatus
 import no.enaasen.tvremote.data.model.RemoteSettings
 import no.enaasen.tvremote.data.receiver.ProbeResult
@@ -97,6 +98,11 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setReceiverVolumeStep(step: Int) = update { it.copy(receiverVolumeStep = step) }
+
+    /** Asks the receiver for its Dynamic Volume setting, so the choice shows what it is now. */
+    fun refreshReceiverDynamicVolume() = repository.refreshReceiverDynamicVolume()
+
+    fun setReceiverDynamicVolume(mode: DynamicVolume) = repository.setReceiverDynamicVolume(mode)
 
     fun setReceiverMaxHalfSteps(halfSteps: Int) = update { it.copy(receiverMaxHalfSteps = halfSteps) }
 

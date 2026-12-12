@@ -1,5 +1,6 @@
 package no.enaasen.tvremote.data.receiver
 
+import no.enaasen.tvremote.data.model.DynamicVolume
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -90,5 +91,26 @@ class DenonProtocolTest {
     @Test
     fun buildsHttpCommandPaths() {
         assertEquals("/goform/formiPhoneAppDirect.xml?MV38", DenonProtocol.httpCommandPath("MV38"))
+    }
+
+    @Test
+    fun parsesDynamicVolumeInBothVocabularies() {
+        assertEquals(DynamicVolume.Off, DenonProtocol.parseDynamicVolume("OFF"))
+        assertEquals(DynamicVolume.Medium, DenonProtocol.parseDynamicVolume("EVE"))
+        assertEquals(DynamicVolume.Heavy, DenonProtocol.parseDynamicVolume("NGT"))
+        assertEquals(DynamicVolume.Heavy, DenonProtocol.parseDynamicVolume("HEV"))
+        assertNull(DenonProtocol.parseDynamicVolume("???"))
+    }
+
+    @Test
+    fun buildsDynamicVolumeCommandsInTheReceiversVocabulary() {
+        assertEquals("PSDYNVOL NGT", DenonProtocol.dynamicVolumeCommand(DynamicVolume.Heavy, newVocabulary = false))
+        assertEquals("PSDYNVOL HEV", DenonProtocol.dynamicVolumeCommand(DynamicVolume.Heavy, newVocabulary = true))
+        assertEquals("PSDYNVOL OFF", DenonProtocol.dynamicVolumeCommand(DynamicVolume.Off, newVocabulary = true))
+    }
+
+    @Test
+    fun encodesSpacesInHttpCommandPaths() {
+        assertEquals("/goform/formiPhoneAppDirect.xml?PSDYNVOL%20NGT", DenonProtocol.httpCommandPath("PSDYNVOL NGT"))
     }
 }

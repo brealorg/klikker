@@ -1,6 +1,7 @@
 package no.enaasen.tvremote.data.receiver
 
 import kotlin.math.roundToInt
+import no.enaasen.tvremote.data.model.DynamicVolume
 
 /**
  * Text protocol spoken by Denon and Marantz receivers on TCP port 23. Volume
@@ -32,11 +33,32 @@ internal object DenonProtocol {
         return next.coerceIn(0, max)
     }
 
+    const val DYNAMIC_VOLUME_QUERY = "PSDYNVOL ?"
+
+    /** Parses what follows "PSDYNVOL " in either the old (DAY/EVE/NGT) or the new (LIT/MED/HEV) vocabulary. */
+    fun parseDynamicVolume(code: String): DynamicVolume? = when (code.trim()) {
+        "OFF" -> DynamicVolume.Off
+        "DAY", "LIT" -> DynamicVolume.Light
+        "EVE", "MED" -> DynamicVolume.Medium
+        "NGT", "HEV" -> DynamicVolume.Heavy
+        else -> null
+    }
+
+    fun dynamicVolumeCommand(mode: DynamicVolume, newVocabulary: Boolean): String = "PSDYNVOL " + when (mode) {
+        DynamicVolume.Off -> "OFF"
+        DynamicVolume.Light -> if (newVocabulary) "LIT" else "DAY"
+        DynamicVolume.Medium -> if (newVocabulary) "MED" else "EVE"
+        DynamicVolume.Heavy -> if (newVocabulary) "HEV" else "NGT"
+    }
+
+    /** True when [code] belongs to the newer vocabulary, which decides what to send. */
+    fun isNewDynamicVolumeVocabulary(code: String) = code.trim() in setOf("LIT", "MED", "HEV")
+
     const val HTTP_PORT = 80
     const val HTTP_STATUS_PATH = "/goform/formMainZone_MainZoneXml.xml"
 
     /** The same command strings as on port 23, sent as a query to the receiver's web interface. */
-    fun httpCommandPath(command: String) = "/goform/formiPhoneAppDirect.xml?$command"
+    fun httpCommandPath(command: String) = "/goform/formiPhoneAppDirect.xml?${command.replace(" ", "%20")}"
 
     private val httpVolume = Regex("<MasterVolume>\\s*<value>([^<]*)</value>")
     private val httpVolumeDisplay = Regex("<VolumeDisplay>\\s*<value>([^<]*)</value>")

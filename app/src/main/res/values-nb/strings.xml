@@ -137,6 +137,12 @@
     <string name="settings_receiver_connected">%1$s · Tilkoblet</string>
     <string name="settings_receiver_not_connected">%1$s · Ikke tilkoblet</string>
     <string name="settings_receiver_dialog_message">Volum og demping går rett til receiveren over nettverket: raskere, og det faktiske volumet vises. Receiveren må ha Network Standby slått på hvis den skal svare i standby.</string>
+    <string name="settings_receiver_night">Nattmodus</string>
+    <string name="settings_receiver_night_description">Dynamic Volume i receiveren jevner ut forskjellen på høye og lave partier, så smell ikke vekker huset</string>
+    <string name="settings_receiver_night_off">Av</string>
+    <string name="settings_receiver_night_light">Lett</string>
+    <string name="settings_receiver_night_medium">Middels</string>
+    <string name="settings_receiver_night_heavy">Kraftig</string>
     <string name="settings_receiver_volume_step">Volumendring per trykk</string>
     <string name="settings_receiver_volume_step_half">0,5 dB</string>
     <string name="settings_receiver_volume_step_1">1 dB</string>
