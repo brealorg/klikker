@@ -1,7 +1,9 @@
 package no.enaasen.tvremote.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -64,7 +67,13 @@ import kotlin.math.roundToInt
 import no.enaasen.tvremote.R
 import no.enaasen.tvremote.data.model.DiscoveredReceiver
 import no.enaasen.tvremote.data.model.DynamicVolume
+import no.enaasen.tvremote.data.model.MultEq
+import no.enaasen.tvremote.data.model.ReceiverSound
 import no.enaasen.tvremote.data.model.RemoteSettings
+import no.enaasen.tvremote.data.model.SoundChange
+import no.enaasen.tvremote.data.model.SoundPreset
+import no.enaasen.tvremote.data.model.VolumeLimit
+import no.enaasen.tvremote.data.model.volumeLabel
 import no.enaasen.tvremote.data.update.ManualCheck
 import no.enaasen.tvremote.data.update.UpdateState
 
@@ -77,7 +86,11 @@ fun SettingsRoute(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val receiverStatus by viewModel.receiverStatus.collectAsStateWithLifecycle()
     val receiverCheck by viewModel.receiverCheck.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { viewModel.refreshReceiverDynamicVolume() }
+    LaunchedEffect(Unit) {
+        viewModel.refreshReceiverDynamicVolume()
+        viewModel.refreshReceiverVolumeLimit()
+        viewModel.refreshReceiverSound()
+    }
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val manualCheck by viewModel.manualCheck.collectAsStateWithLifecycle()
     DisposableEffect(Unit) { onDispose { viewModel.resetManualCheck() } }
@@ -85,6 +98,9 @@ fun SettingsRoute(
         settings = settings,
         receiverConnected = receiverStatus.isConnected,
         dynamicVolume = receiverStatus.dynamicVolume,
+        volumeLimit = receiverStatus.volumeLimit,
+        sound = receiverStatus.sound,
+        preset = SoundPreset.entries.find { it.matches(receiverStatus) },
         receiverCheck = receiverCheck,
         updateState = updateState,
         manualCheck = manualCheck,
@@ -107,6 +123,9 @@ fun SettingsRoute(
         onReceiverVolumeStepChange = viewModel::setReceiverVolumeStep,
         onReceiverMaxVolumeChange = viewModel::setReceiverMaxHalfSteps,
         onDynamicVolumeChange = viewModel::setReceiverDynamicVolume,
+        onVolumeLimitChange = viewModel::setReceiverVolumeLimit,
+        onSoundChange = viewModel::changeReceiverSound,
+        onPreset = viewModel::applyReceiverPreset,
     )
 }
 
@@ -116,6 +135,9 @@ internal fun SettingsScreen(
     settings: RemoteSettings,
     receiverConnected: Boolean,
     dynamicVolume: DynamicVolume?,
+    volumeLimit: VolumeLimit?,
+    sound: ReceiverSound,
+    preset: SoundPreset?,
     receiverCheck: ReceiverCheck,
     updateState: UpdateState,
     manualCheck: ManualCheck,
@@ -139,6 +161,9 @@ internal fun SettingsScreen(
     onReceiverVolumeStepChange: (Int) -> Unit,
     onReceiverMaxVolumeChange: (Int) -> Unit,
     onDynamicVolumeChange: (DynamicVolume) -> Unit,
+    onVolumeLimitChange: (VolumeLimit) -> Unit,
+    onSoundChange: (SoundChange) -> Unit,
+    onPreset: (SoundPreset) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
@@ -275,6 +300,11 @@ internal fun SettingsScreen(
                         onChange = onReceiverMaxVolumeChange,
                     )
                 },
+                { shapes -> ReceiverVolumeLimitSetting(volumeLimit, shapes, onVolumeLimitChange) },
+            )
+            SettingsGroup(
+                title = stringResource(R.string.settings_sound),
+                { shapes -> SoundPresetSetting(preset, enabled = sound.multEq != null, shapes, onPreset) },
                 { shapes ->
                     ReceiverDynamicVolumeSetting(
                         selected = dynamicVolume,
@@ -282,6 +312,32 @@ internal fun SettingsScreen(
                         shapes = shapes,
                         onChange = onDynamicVolumeChange,
                     )
+                },
+                { shapes -> CenterLevelSetting(sound.centerHalfDb, shapes) { onSoundChange(SoundChange.CenterLevel(it)) } },
+                { shapes -> MultEqSetting(sound.multEq, shapes) { onSoundChange(SoundChange.Equalizer(it)) } },
+                { shapes ->
+                    SoundSwitchSetting(
+                        title = R.string.settings_sound_dynamic_eq,
+                        description = R.string.settings_sound_dynamic_eq_description,
+                        checked = sound.dynamicEq,
+                        shapes = shapes,
+                    ) { onSoundChange(SoundChange.DynamicEq(it)) }
+                },
+                { shapes ->
+                    ReferenceOffsetSetting(
+                        selected = sound.referenceOffset,
+                        // The offset only changes how Dynamic EQ works.
+                        enabled = sound.referenceOffset != null && sound.dynamicEq == true,
+                        shapes = shapes,
+                    ) { onSoundChange(SoundChange.ReferenceOffset(it)) }
+                },
+                { shapes ->
+                    SoundSwitchSetting(
+                        title = R.string.settings_sound_cinema_eq,
+                        description = R.string.settings_sound_cinema_eq_description,
+                        checked = sound.cinemaEq,
+                        shapes = shapes,
+                    ) { onSoundChange(SoundChange.CinemaEq(it)) }
                 },
             )
             SettingsGroup(
@@ -663,6 +719,192 @@ private fun ReceiverDynamicVolumeSetting(
             }
         },
     ) { Text(stringResource(R.string.settings_receiver_night)) }
+}
+
+@Composable
+private fun ReceiverVolumeLimitSetting(
+    // Null until the receiver reports one; receivers without the command never do.
+    selected: VolumeLimit?,
+    shapes: ListItemShapes,
+    onChange: (VolumeLimit) -> Unit,
+) {
+    SegmentedListItem(
+        shapes = shapes,
+        colors = settingsItemColors(),
+        enabled = selected != null,
+        supportingContent = {
+            Column {
+                Text(stringResource(R.string.settings_receiver_volume_limit_description))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    VolumeLimit.entries.forEachIndexed { index, limit ->
+                        SegmentedButton(
+                            selected = selected == limit,
+                            onClick = { onChange(limit) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = VolumeLimit.entries.size),
+                            enabled = selected != null,
+                        ) {
+                            Text(limit.halfSteps?.let(::volumeLabel) ?: stringResource(R.string.settings_receiver_volume_limit_off))
+                        }
+                    }
+                }
+            }
+        },
+    ) { Text(stringResource(R.string.settings_receiver_volume_limit)) }
+}
+
+@Composable
+private fun SoundPresetSetting(
+    selected: SoundPreset?,
+    enabled: Boolean,
+    shapes: ListItemShapes,
+    onSelect: (SoundPreset) -> Unit,
+) {
+    SegmentedListItem(
+        shapes = shapes,
+        colors = settingsItemColors(),
+        enabled = enabled,
+        supportingContent = {
+            Column {
+                Text(stringResource(R.string.settings_sound_preset_description))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    SoundPreset.entries.forEachIndexed { index, preset ->
+                        SegmentedButton(
+                            selected = selected == preset,
+                            onClick = { onSelect(preset) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = SoundPreset.entries.size),
+                            enabled = enabled,
+                        ) {
+                            Text(
+                                stringResource(
+                                    when (preset) {
+                                        SoundPreset.Film -> R.string.settings_sound_preset_film
+                                        SoundPreset.Music -> R.string.settings_sound_preset_music
+                                        SoundPreset.Night -> R.string.settings_sound_preset_night
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { Text(stringResource(R.string.settings_sound_preset)) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CenterLevelSetting(halfDb: Int?, shapes: ListItemShapes, onChange: (Int) -> Unit) {
+    val limit = ReceiverSound.MAX_CENTER_HALF_DB
+    // One tick per half dB. The thumb is tracked locally while dragging and sent when released.
+    val state = remember { SliderState(0f, 2 * limit - 1, -limit.toFloat()..limit.toFloat()) }
+    LaunchedEffect(halfDb) { state.value = (halfDb ?: 0).toFloat() }
+    val value = state.value.roundToInt()
+    val label = if (halfDb == null) "" else DecimalFormat("+0.# dB;-0.# dB").format(value / 2.0)
+
+    SegmentedListItem(
+        shapes = shapes,
+        colors = settingsItemColors(),
+        enabled = halfDb != null,
+        supportingContent = {
+            Column {
+                Text(stringResource(R.string.settings_sound_center_description))
+                Slider(
+                    state = state,
+                    enabled = halfDb != null,
+                    onValueChange = { state.value = it },
+                    onValueChangeFinished = { onChange(state.value.roundToInt()) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { stateDescription = label },
+                )
+            }
+        },
+        trailingContent = { Text(label, style = MaterialTheme.typography.labelLarge) },
+    ) { Text(stringResource(R.string.settings_sound_center)) }
+}
+
+@Composable
+private fun MultEqSetting(selected: MultEq?, shapes: ListItemShapes, onChange: (MultEq) -> Unit) {
+    SegmentedListItem(
+        shapes = shapes,
+        colors = settingsItemColors(),
+        enabled = selected != null,
+        supportingContent = {
+            Column {
+                Text(stringResource(R.string.settings_sound_multeq_description))
+                // Five choices are too many for one segmented row on a phone.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MultEq.entries.forEach { multEq ->
+                        FilterChip(
+                            selected = selected == multEq,
+                            enabled = selected != null,
+                            onClick = { onChange(multEq) },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        when (multEq) {
+                                            MultEq.Audyssey -> R.string.settings_sound_multeq_audyssey
+                                            MultEq.BypassFrontLeftRight -> R.string.settings_sound_multeq_bypass
+                                            MultEq.Flat -> R.string.settings_sound_multeq_flat
+                                            MultEq.Manual -> R.string.settings_sound_multeq_manual
+                                            MultEq.Off -> R.string.settings_sound_multeq_off
+                                        },
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        },
+    ) { Text(stringResource(R.string.settings_sound_multeq)) }
+}
+
+@Composable
+private fun ReferenceOffsetSetting(selected: Int?, enabled: Boolean, shapes: ListItemShapes, onChange: (Int) -> Unit) {
+    val offsets = ReceiverSound.REFERENCE_OFFSETS
+    SegmentedListItem(
+        shapes = shapes,
+        colors = settingsItemColors(),
+        enabled = enabled,
+        supportingContent = {
+            Column {
+                Text(stringResource(R.string.settings_sound_reference_description))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    offsets.forEachIndexed { index, db ->
+                        SegmentedButton(
+                            selected = selected == db,
+                            onClick = { onChange(db) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = offsets.size),
+                            enabled = enabled,
+                        ) {
+                            Text("$db dB")
+                        }
+                    }
+                }
+            }
+        },
+    ) { Text(stringResource(R.string.settings_sound_reference)) }
+}
+
+/** A receiver switch, greyed out until the receiver has reported it. */
+@Composable
+private fun SoundSwitchSetting(
+    @StringRes title: Int,
+    @StringRes description: Int,
+    checked: Boolean?,
+    shapes: ListItemShapes,
+    onChange: (Boolean) -> Unit,
+) {
+    SegmentedListItem(
+        checked = checked == true,
+        onCheckedChange = onChange,
+        enabled = checked != null,
+        shapes = shapes,
+        colors = settingsItemColors(),
+        supportingContent = { Text(stringResource(description)) },
+        trailingContent = { Switch(checked = checked == true, onCheckedChange = null, enabled = checked != null) },
+    ) { Text(stringResource(title)) }
 }
 
 @Composable

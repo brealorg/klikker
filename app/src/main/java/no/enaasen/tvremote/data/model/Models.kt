@@ -106,7 +106,76 @@ data class ReceiverStatus(
     val isMuted: Boolean = false,
     /** The receiver's Dynamic Volume ("night mode") setting; null until reported. */
     val dynamicVolume: DynamicVolume? = null,
+    /** The receiver's own volume limit, which also holds for its volume knob; null until reported. */
+    val volumeLimit: VolumeLimit? = null,
+    val sound: ReceiverSound = ReceiverSound(),
 )
+
+/** The receiver's sound processing as it reports it; each value is null until then. */
+data class ReceiverSound(
+    val multEq: MultEq? = null,
+    val dynamicEq: Boolean? = null,
+    /** Dynamic EQ's reference level offset in dB, one of [REFERENCE_OFFSETS]. */
+    val referenceOffset: Int? = null,
+    val cinemaEq: Boolean? = null,
+    /** The centre speaker, which carries dialogue, in half-dB steps from 0 dB. */
+    val centerHalfDb: Int? = null,
+) {
+    companion object {
+        val REFERENCE_OFFSETS = listOf(0, 5, 10, 15)
+        const val MAX_CENTER_HALF_DB = 24
+    }
+}
+
+/**
+ * Ready-made sound setups. All keep Dynamic EQ on and Cinema EQ off and leave the
+ * dialogue level alone. They differ in night mode and reference offset, and music
+ * leaves the front speakers uncorrected.
+ */
+enum class SoundPreset(val multEq: MultEq, val dynamicVolume: DynamicVolume, val referenceOffset: Int) {
+    Film(MultEq.Audyssey, DynamicVolume.Light, 0),
+    Music(MultEq.BypassFrontLeftRight, DynamicVolume.Off, 15),
+    Night(MultEq.Audyssey, DynamicVolume.Heavy, 10),
+    ;
+
+    /** The changes to make, in the order the receiver needs them: each depends on the ones before. */
+    val changes: List<SoundChange>
+        get() = listOf(
+            SoundChange.Equalizer(multEq),
+            SoundChange.DynamicEq(true),
+            SoundChange.ReferenceOffset(referenceOffset),
+            SoundChange.CinemaEq(false),
+        )
+
+    fun matches(status: ReceiverStatus): Boolean = status.dynamicVolume == dynamicVolume &&
+        changes.fold(status.sound) { sound, change -> change.applyTo(sound) } == status.sound
+}
+
+/** Audyssey MultEQ's curves. */
+enum class MultEq { Audyssey, BypassFrontLeftRight, Flat, Manual, Off }
+
+/** One change to the receiver's sound processing. */
+sealed interface SoundChange {
+    fun applyTo(sound: ReceiverSound): ReceiverSound = when (this) {
+        is Equalizer -> sound.copy(multEq = multEq)
+        is DynamicEq -> sound.copy(dynamicEq = on)
+        is ReferenceOffset -> sound.copy(referenceOffset = db)
+        is CinemaEq -> sound.copy(cinemaEq = on)
+        is CenterLevel -> sound.copy(centerHalfDb = halfDb)
+    }
+
+    data class Equalizer(val multEq: MultEq) : SoundChange
+    data class DynamicEq(val on: Boolean) : SoundChange
+    data class ReferenceOffset(val db: Int) : SoundChange
+    data class CinemaEq(val on: Boolean) : SoundChange
+    data class CenterLevel(val halfDb: Int) : SoundChange
+}
+
+/** The volume limits a Denon receiver offers, in half-dB steps like [ReceiverStatus.volumeHalfSteps]. */
+enum class VolumeLimit(val halfSteps: Int?) { Off(null), Minus20(120), Minus10(140), Zero(160) }
+
+/** The highest volume the app may set: the receiver's range, cut by its own volume limit. */
+val ReceiverStatus.ceilingHalfSteps: Int get() = minOf(maxHalfSteps, volumeLimit?.halfSteps ?: maxHalfSteps)
 
 /**
  * A receiver's Dynamic Volume setting, which evens out loud and quiet passages at

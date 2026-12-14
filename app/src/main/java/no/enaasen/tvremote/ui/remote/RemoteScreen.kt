@@ -61,6 +61,7 @@ import no.enaasen.tvremote.data.apps.AppCatalog
 import no.enaasen.tvremote.data.model.AppShortcut
 import no.enaasen.tvremote.data.model.ConnectionState
 import no.enaasen.tvremote.data.model.ReceiverStatus
+import no.enaasen.tvremote.data.model.ceilingHalfSteps
 import no.enaasen.tvremote.data.model.Scene
 import no.enaasen.tvremote.data.model.Tv
 import no.enaasen.tvremote.data.model.TvStatus
@@ -475,7 +476,7 @@ private fun TvStatus.toVolumeDisplay() = VolumeDisplay(
 
 /** The ring runs from silence to the limit, so a full sweep never asks for more. */
 private fun ReceiverStatus.toVolumeDisplay(stepHalfDb: Int, limitHalfSteps: Int): VolumeDisplay {
-    val top = minOf(maxHalfSteps, limitHalfSteps)
+    val top = minOf(ceilingHalfSteps, limitHalfSteps)
     return VolumeDisplay(
         level = volumeLabel(),
         fraction = volumeHalfSteps?.let { (it.toFloat() / top).coerceAtMost(1f) },

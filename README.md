@@ -11,7 +11,8 @@ Android TV Remote Protocol v2, and can control a Denon/Marantz receiver's volume
 - **Denon/Marantz receivers**: found on the network and controlled directly over the network.
   The receiver only allows one control connection, so Klikker lets go of it when idle and falls
   back to the receiver's web interface while another app holds it.
-- **Night mode**: sets the receiver's Dynamic Volume (Off, Light, Medium, Heavy) from the settings.
+- **Volume limit**: sets the receiver's own limit, which also holds for its volume knob.
+- **Sound**: Audyssey MultEQ, Dynamic EQ, reference offset, Cinema EQ and dialogue level, with Film, Music and\n  Night ready-made.\n- **Night mode**: sets the receiver's Dynamic Volume (Off, Light, Medium, Heavy) from the settings.
 - **Per-TV volume**: each TV can opt out of the receiver, and a Samsung TV that ignores the volume keys sent to
   its HDMI box can be given its address, so volume and mute go straight to it over the network.
 - **Now playing**: poster or cover art, title and a seek bar for what is playing on the TV.

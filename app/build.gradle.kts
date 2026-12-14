@@ -17,8 +17,8 @@ android {
         applicationId = "no.enaasen.tvremote"
         minSdk = 29
         targetSdk = 37
-        versionCode = 13
-        versionName = "1.0.11"
+        versionCode = 14
+        versionName = "1.0.12"
     }
 
     val signingProps = Properties().apply {

@@ -137,6 +137,9 @@
     <string name="settings_receiver_connected">%1$s · Tilkoblet</string>
     <string name="settings_receiver_not_connected">%1$s · Ikke tilkoblet</string>
     <string name="settings_receiver_dialog_message">Volum og demping går rett til receiveren over nettverket: raskere, og det faktiske volumet vises. Receiveren må ha Network Standby slått på hvis den skal svare i standby.</string>
+    <string name="settings_receiver_volume_limit">Volumgrense i receiveren</string>
+    <string name="settings_receiver_volume_limit_description">Lagres i receiveren, så den gjelder også for volumbryteren</string>
+    <string name="settings_receiver_volume_limit_off">Av</string>
     <string name="settings_receiver_night">Nattmodus</string>
     <string name="settings_receiver_night_description">Dynamic Volume i receiveren jevner ut forskjellen på høye og lave partier, så smell ikke vekker huset</string>
     <string name="settings_receiver_night_off">Av</string>
@@ -205,4 +208,25 @@
     <string name="seek">Spol</string>
     <string name="all_apps">Alle apper</string>
     <string name="apps">Apper</string>
+    <string name="settings_sound">Lyd i receiveren</string>
+    <string name="settings_sound_center">Dialognivå</string>
+    <string name="settings_sound_center_description">Senterhøyttaleren. Skru opp hvis tale drukner</string>
+    <string name="settings_sound_multeq">MultEQ XT</string>
+    <string name="settings_sound_multeq_description">Audysseys romkorreksjon</string>
+    <string name="settings_sound_multeq_audyssey">Audyssey</string>
+    <string name="settings_sound_multeq_bypass">Uten front L/R</string>
+    <string name="settings_sound_multeq_flat">Flat</string>
+    <string name="settings_sound_multeq_manual">Manuell</string>
+    <string name="settings_sound_multeq_off">Av</string>
+    <string name="settings_sound_dynamic_eq">Dynamic EQ</string>
+    <string name="settings_sound_dynamic_eq_description">Beholder bass og surround på lavt volum</string>
+    <string name="settings_sound_reference">Referansenivå</string>
+    <string name="settings_sound_reference_description">0 for film, 10 for TV. Høyere gir mindre løft fra Dynamic EQ</string>
+    <string name="settings_sound_cinema_eq">Cinema EQ</string>
+    <string name="settings_sound_cinema_eq_description">Demper skarp diskant i filmlyd</string>
+    <string name="settings_sound_preset">Ferdigvalg</string>
+    <string name="settings_sound_preset_description">Stiller nattmodus og Audyssey-valgene under med ett trykk</string>
+    <string name="settings_sound_preset_film">Film</string>
+    <string name="settings_sound_preset_music">Musikk</string>
+    <string name="settings_sound_preset_night">Natt</string>
 </resources>

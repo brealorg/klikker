@@ -63,6 +63,9 @@ import no.enaasen.tvremote.data.model.DynamicVolume
 import no.enaasen.tvremote.data.model.MediaSessionInfo
 import no.enaasen.tvremote.data.model.MediaState
 import no.enaasen.tvremote.data.model.ReceiverStatus
+import no.enaasen.tvremote.data.model.SoundChange
+import no.enaasen.tvremote.data.model.SoundPreset
+import no.enaasen.tvremote.data.model.VolumeLimit
 import no.enaasen.tvremote.data.model.RemoteSettings
 import no.enaasen.tvremote.data.model.Scene
 import no.enaasen.tvremote.data.model.Tv
@@ -445,6 +448,16 @@ class TvRepository @Inject constructor(
     fun refreshReceiverDynamicVolume() = receiver.refreshDynamicVolume()
 
     fun setReceiverDynamicVolume(mode: DynamicVolume) = receiver.setDynamicVolume(mode)
+
+    fun refreshReceiverVolumeLimit() = receiver.refreshVolumeLimit()
+
+    fun setReceiverVolumeLimit(limit: VolumeLimit) = receiver.setVolumeLimit(limit)
+
+    fun refreshReceiverSound() = receiver.refreshSound()
+
+    fun changeReceiverSound(change: SoundChange) = receiver.changeSound(change)
+
+    fun applyReceiverPreset(preset: SoundPreset) = receiver.applyPreset(preset)
 
     fun newPairingSession(host: String): PairingSession = PairingSession(identity, host)
 

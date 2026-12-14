@@ -2,6 +2,10 @@ package no.enaasen.tvremote.data.receiver
 
 import kotlin.math.roundToInt
 import no.enaasen.tvremote.data.model.DynamicVolume
+import no.enaasen.tvremote.data.model.MultEq
+import no.enaasen.tvremote.data.model.ReceiverSound
+import no.enaasen.tvremote.data.model.SoundChange
+import no.enaasen.tvremote.data.model.VolumeLimit
 
 /**
  * Text protocol spoken by Denon and Marantz receivers on TCP port 23. Volume
@@ -53,6 +57,66 @@ internal object DenonProtocol {
 
     /** True when [code] belongs to the newer vocabulary, which decides what to send. */
     fun isNewDynamicVolumeVocabulary(code: String) = code.trim() in setOf("LIT", "MED", "HEV")
+
+    /** Asks for the main zone's volume settings, the limit among them. */
+    const val VOLUME_SETTINGS_QUERY = "SSVCTZMA ?"
+
+    /** Parses what follows "SSVCTZMALIM ": "OFF", or the limit on the volume scale such as "060". */
+    fun parseVolumeLimit(code: String): VolumeLimit? {
+        val value = code.trim()
+        if (value == "OFF") return VolumeLimit.Off
+        val halfSteps = value.toIntOrNull()?.times(2) ?: return null
+        return VolumeLimit.entries.find { it.halfSteps == halfSteps }
+    }
+
+    fun volumeLimitCommand(limit: VolumeLimit): String =
+        "SSVCTZMALIM " + (limit.halfSteps?.let { (it / 2).toString().padStart(3, '0') } ?: "OFF")
+
+    /** What to ask for to learn all of [ReceiverSound]. */
+    val SOUND_QUERIES = listOf("PSMULTEQ: ?", "PSDYNEQ ?", "PSREFLEV ?", "PSCINEMA EQ. ?", "CV?")
+
+    private val multEqCodes = mapOf(
+        MultEq.Audyssey to "AUDYSSEY",
+        MultEq.BypassFrontLeftRight to "BYP.LR",
+        MultEq.Flat to "FLAT",
+        MultEq.Manual to "MANUAL",
+        MultEq.Off to "OFF",
+    )
+
+    /** Channel levels use the volume's number format, with 50 as 0 dB. */
+    private const val CHANNEL_ZERO_HALF_STEPS = 100
+
+    /** [sound] updated by [line], or unchanged if the line says nothing about it. */
+    fun parseSound(line: String, sound: ReceiverSound): ReceiverSound {
+        fun value(prefix: String) = if (line.startsWith(prefix)) line.removePrefix(prefix).trim() else null
+        fun onOff(code: String) = when (code) {
+            "ON" -> true
+            "OFF" -> false
+            else -> null
+        }
+        value("PSMULTEQ:")?.let { code ->
+            return sound.copy(multEq = multEqCodes.entries.find { it.value == code }?.key ?: sound.multEq)
+        }
+        value("PSDYNEQ ")?.let { return sound.copy(dynamicEq = onOff(it) ?: sound.dynamicEq) }
+        value("PSREFLEV ")?.let { code ->
+            return sound.copy(referenceOffset = code.toIntOrNull() ?: sound.referenceOffset)
+        }
+        value("PSCINEMA EQ.")?.let { return sound.copy(cinemaEq = onOff(it) ?: sound.cinemaEq) }
+        value("CVC ")?.let { code ->
+            val level = parseVolume(code)?.minus(CHANNEL_ZERO_HALF_STEPS)
+            return sound.copy(centerHalfDb = level ?: sound.centerHalfDb)
+        }
+        return sound
+    }
+
+    fun soundCommand(change: SoundChange): String = when (change) {
+        is SoundChange.Equalizer -> "PSMULTEQ:" + multEqCodes.getValue(change.multEq)
+        is SoundChange.DynamicEq -> "PSDYNEQ " + if (change.on) "ON" else "OFF"
+        is SoundChange.ReferenceOffset -> "PSREFLEV ${change.db}"
+        is SoundChange.CinemaEq -> "PSCINEMA EQ." + if (change.on) "ON" else "OFF"
+        is SoundChange.CenterLevel ->
+            "CVC " + setVolumeCommand(CHANNEL_ZERO_HALF_STEPS + change.halfDb).removePrefix("MV")
+    }
 
     const val HTTP_PORT = 80
     const val HTTP_STATUS_PATH = "/goform/formMainZone_MainZoneXml.xml"

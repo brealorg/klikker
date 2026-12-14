@@ -1,6 +1,12 @@
 package no.enaasen.tvremote.data.receiver
 
 import no.enaasen.tvremote.data.model.DynamicVolume
+import no.enaasen.tvremote.data.model.MultEq
+import no.enaasen.tvremote.data.model.ReceiverSound
+import no.enaasen.tvremote.data.model.ReceiverStatus
+import no.enaasen.tvremote.data.model.SoundPreset
+import no.enaasen.tvremote.data.model.SoundChange
+import no.enaasen.tvremote.data.model.VolumeLimit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -112,5 +118,41 @@ class DenonProtocolTest {
     @Test
     fun encodesSpacesInHttpCommandPaths() {
         assertEquals("/goform/formiPhoneAppDirect.xml?PSDYNVOL%20NGT", DenonProtocol.httpCommandPath("PSDYNVOL NGT"))
+    }
+
+    @Test
+    fun parsesAndBuildsVolumeLimits() {
+        assertEquals(VolumeLimit.Off, DenonProtocol.parseVolumeLimit("OFF"))
+        assertEquals(VolumeLimit.Minus20, DenonProtocol.parseVolumeLimit("060"))
+        assertNull(DenonProtocol.parseVolumeLimit("???"))
+        assertEquals("SSVCTZMALIM 060", DenonProtocol.volumeLimitCommand(VolumeLimit.Minus20))
+        assertEquals("SSVCTZMALIM OFF", DenonProtocol.volumeLimitCommand(VolumeLimit.Off))
+    }
+
+    @Test
+    fun parsesSoundSettingsAsTheReceiverReportsThem() {
+        val lines = listOf("PSMULTEQ:AUDYSSEY", "PSDYNEQ ON", "PSREFLEV 0", "PSCINEMA EQ.ON", "CVC 455", "CVFL 47")
+        assertEquals(
+            ReceiverSound(MultEq.Audyssey, dynamicEq = true, referenceOffset = 0, cinemaEq = true, centerHalfDb = -9),
+            lines.fold(ReceiverSound()) { sound, line -> DenonProtocol.parseSound(line, sound) },
+        )
+    }
+
+    @Test
+    fun buildsSoundCommands() {
+        assertEquals("PSMULTEQ:BYP.LR", DenonProtocol.soundCommand(SoundChange.Equalizer(MultEq.BypassFrontLeftRight)))
+        assertEquals("PSCINEMA EQ.OFF", DenonProtocol.soundCommand(SoundChange.CinemaEq(false)))
+        assertEquals("CVC 455", DenonProtocol.soundCommand(SoundChange.CenterLevel(-9)))
+        assertEquals("CVC 50", DenonProtocol.soundCommand(SoundChange.CenterLevel(0)))
+    }
+
+    @Test
+    fun recognisesThePresetTheReceiverIsSetTo() {
+        val music = ReceiverStatus(
+            dynamicVolume = DynamicVolume.Off,
+            sound = ReceiverSound(MultEq.BypassFrontLeftRight, dynamicEq = true, referenceOffset = 15, cinemaEq = false, centerHalfDb = -6),
+        )
+        assertEquals(listOf(SoundPreset.Music), SoundPreset.entries.filter { it.matches(music) })
+        assertEquals(emptyList<SoundPreset>(), SoundPreset.entries.filter { it.matches(ReceiverStatus()) })
     }
 }

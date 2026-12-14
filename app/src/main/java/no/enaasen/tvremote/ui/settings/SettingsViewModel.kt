@@ -16,6 +16,9 @@ import no.enaasen.tvremote.data.model.DiscoveredReceiver
 import no.enaasen.tvremote.data.model.DynamicVolume
 import no.enaasen.tvremote.data.model.ReceiverStatus
 import no.enaasen.tvremote.data.model.RemoteSettings
+import no.enaasen.tvremote.data.model.SoundChange
+import no.enaasen.tvremote.data.model.SoundPreset
+import no.enaasen.tvremote.data.model.VolumeLimit
 import no.enaasen.tvremote.data.receiver.ProbeResult
 import no.enaasen.tvremote.data.update.ManualCheck
 import no.enaasen.tvremote.data.update.UpdateManager
@@ -103,6 +106,17 @@ class SettingsViewModel @Inject constructor(
     fun refreshReceiverDynamicVolume() = repository.refreshReceiverDynamicVolume()
 
     fun setReceiverDynamicVolume(mode: DynamicVolume) = repository.setReceiverDynamicVolume(mode)
+
+    /** Asks the receiver for its volume limit, so the choice shows what it is now. */
+    fun refreshReceiverVolumeLimit() = repository.refreshReceiverVolumeLimit()
+
+    fun setReceiverVolumeLimit(limit: VolumeLimit) = repository.setReceiverVolumeLimit(limit)
+
+    fun refreshReceiverSound() = repository.refreshReceiverSound()
+
+    fun changeReceiverSound(change: SoundChange) = repository.changeReceiverSound(change)
+
+    fun applyReceiverPreset(preset: SoundPreset) = repository.applyReceiverPreset(preset)
 
     fun setReceiverMaxHalfSteps(halfSteps: Int) = update { it.copy(receiverMaxHalfSteps = halfSteps) }
 

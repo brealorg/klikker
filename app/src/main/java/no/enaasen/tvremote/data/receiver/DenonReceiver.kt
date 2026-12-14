@@ -35,6 +35,10 @@ import no.enaasen.tvremote.data.diagnostics.DiagnosticCategory
 import no.enaasen.tvremote.data.diagnostics.DiagnosticLog
 import no.enaasen.tvremote.data.model.DynamicVolume
 import no.enaasen.tvremote.data.model.ReceiverStatus
+import no.enaasen.tvremote.data.model.SoundChange
+import no.enaasen.tvremote.data.model.SoundPreset
+import no.enaasen.tvremote.data.model.VolumeLimit
+import no.enaasen.tvremote.data.model.ceilingHalfSteps
 import no.enaasen.tvremote.di.ApplicationScope
 import no.enaasen.tvremote.proto.remote.RemoteDirection
 
@@ -268,7 +272,7 @@ class DenonReceiver @Inject constructor(
         whenReady {
             val current = _status.value
             val volume = current.volumeHalfSteps ?: return@whenReady
-            val target = halfSteps.coerceIn(0, minOf(current.maxHalfSteps, limitHalfSteps))
+            val target = halfSteps.coerceIn(0, minOf(current.ceilingHalfSteps, limitHalfSteps))
             if (target == volume) return@whenReady
             lastLocalChangeAt = SystemClock.elapsedRealtime()
             lastActivityAt = lastLocalChangeAt
@@ -281,6 +285,61 @@ class DenonReceiver @Inject constructor(
     fun refreshDynamicVolume() {
         if (maintainedHost == null) return
         whenReady { commands?.trySend(DenonProtocol.DYNAMIC_VOLUME_QUERY) }
+    }
+
+    /** Makes the receiver report its volume limit, reopening the connection if it was released. */
+    fun refreshVolumeLimit() {
+        if (maintainedHost == null) return
+        whenReady { commands?.trySend(DenonProtocol.VOLUME_SETTINGS_QUERY) }
+    }
+
+    /** Sets the receiver's own volume limit. */
+    fun setVolumeLimit(limit: VolumeLimit) {
+        if (maintainedHost == null) return
+        whenReady {
+            lastActivityAt = SystemClock.elapsedRealtime()
+            _status.update { it.copy(volumeLimit = limit) }
+            val command = DenonProtocol.volumeLimitCommand(limit)
+            val open = commands
+            if (open != null) open.trySend(command) else httpCommands.trySend(command)
+        }
+    }
+
+    /** Makes the receiver report its sound processing, reopening the connection if it was released. */
+    fun refreshSound() {
+        if (maintainedHost == null) return
+        whenReady { DenonProtocol.SOUND_QUERIES.forEach { commands?.trySend(it) } }
+    }
+
+    fun changeSound(change: SoundChange) {
+        if (maintainedHost == null) return
+        whenReady {
+            lastActivityAt = SystemClock.elapsedRealtime()
+            _status.update { it.copy(sound = change.applyTo(it.sound)) }
+            val command = DenonProtocol.soundCommand(change)
+            val open = commands
+            if (open != null) open.trySend(command) else httpCommands.trySend(command)
+        }
+    }
+
+    private var presetJob: Job? = null
+
+    /** Sets everything [preset] covers, spaced out so the receiver takes each change. */
+    fun applyPreset(preset: SoundPreset) {
+        if (maintainedHost == null) return
+        presetJob?.cancel()
+        presetJob = scope.launch {
+            // Only what differs is sent: the receiver can go silent for a moment on each change.
+            preset.changes.forEach {
+                val sound = _status.value.sound
+                if (it.applyTo(sound) != sound) {
+                    changeSound(it)
+                    delay(PRESET_STEP_MS)
+                }
+            }
+            // Last, as it needs Dynamic EQ on.
+            if (_status.value.dynamicVolume != preset.dynamicVolume) setDynamicVolume(preset.dynamicVolume)
+        }
     }
 
     /** Sets the receiver's Dynamic Volume, the closest thing it has to a night mode. */
@@ -334,7 +393,7 @@ class DenonReceiver @Inject constructor(
         val volume = current.volumeHalfSteps ?: return
         // Up never goes past the limit. If the receiver is already above it (set
         // elsewhere), going up does nothing and going down steps normally.
-        val max = if (up) minOf(current.maxHalfSteps, limitHalfSteps) else current.maxHalfSteps
+        val max = if (up) minOf(current.ceilingHalfSteps, limitHalfSteps) else current.maxHalfSteps
         if (up && volume >= max) return
         val target = DenonProtocol.stepVolume(volume, stepHalfDb, up, max)
         if (target == volume) return
@@ -459,6 +518,8 @@ class DenonReceiver @Inject constructor(
                             outbox.send("MV?")
                             outbox.send("MU?")
                             outbox.send(DenonProtocol.DYNAMIC_VOLUME_QUERY)
+                            outbox.send(DenonProtocol.VOLUME_SETTINGS_QUERY)
+                            DenonProtocol.SOUND_QUERIES.forEach { outbox.send(it) }
                             delay(POLL_INTERVAL_MS)
                         }
                     }
@@ -525,8 +586,11 @@ class DenonReceiver @Inject constructor(
                     _status.update { it.copy(dynamicVolume = mode) }
                 }
             }
+            line.startsWith("SSVCTZMALIM ") -> DenonProtocol.parseVolumeLimit(line.removePrefix("SSVCTZMALIM "))
+                ?.let { limit -> _status.update { it.copy(volumeLimit = limit) } }
             line == "MUON" -> _status.update { it.copy(isMuted = true) }
             line == "MUOFF" -> _status.update { it.copy(isMuted = false) }
+            else -> _status.update { it.copy(sound = DenonProtocol.parseSound(line, it.sound)) }
         }
         return reportedVolume
     }
@@ -552,6 +616,7 @@ class DenonReceiver @Inject constructor(
         const val IDLE_RELEASE_MS = 60_000L
         const val WAKE_WAIT_MS = 2_500L
         const val COMMAND_INTERVAL_MS = 60L
+        const val PRESET_STEP_MS = 500L
         const val HOLD_REPEAT_MS = 200L
         const val MAX_HOLD_STEPS = 20
         const val ECHO_IGNORE_MS = 1_000L
